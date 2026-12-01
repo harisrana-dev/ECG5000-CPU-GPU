@@ -17,7 +17,6 @@ MODEL_PARAMS = {
     "reg_alpha": 0,
     "max_bin": 256,
     "random_state": 42,
-    "n_estimators": 200,
 }
 
 NUM_BOOST_ROUND = 200
