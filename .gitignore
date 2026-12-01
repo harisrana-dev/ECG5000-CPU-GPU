@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+data/*.parquet
+results/figures/*.png
+.ipynb_checkpoints/
+.env
