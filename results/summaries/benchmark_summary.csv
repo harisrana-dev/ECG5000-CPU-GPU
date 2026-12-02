@@ -1,0 +1,2 @@
+device,n,median_train_seconds,mean_train_seconds,std_train_seconds,cv_train,min_train_seconds,max_train_seconds,median_end_to_end_seconds,mean_end_to_end_seconds,std_end_to_end_seconds,cv_end_to_end
+cpu,5,7.062894199974835,8.216942619986366,1.952517992163581,0.2376209841619681,6.50868579998496,10.919476799987024,7.102047999971546,8.247820399992634,1.9514832078935969,0.23660592899129324
