@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+data/*.parquet
+data/*.arff
+.ipynb_checkpoints/
+.env
+ecg5000_results.zip
