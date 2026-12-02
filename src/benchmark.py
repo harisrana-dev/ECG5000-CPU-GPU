@@ -6,6 +6,7 @@ import platform
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -16,6 +17,7 @@ from src.evaluation import compute_metrics, parity_check, speedup
 from src.experiment import (MEASURED_REPETITIONS, MODEL_PARAMS, NUM_BOOST_ROUND,
                             SEED, TEST_SIZE, THRESHOLD, WARMUP_RUNS, make_dmatrix,
                             train_once)
+from src.repo_bootstrap import repository_provenance
 
 RAW_DIR = "raw"
 SUMMARY_DIR = "summaries"
@@ -88,10 +90,12 @@ def gpu_inventory():
         return {"nvidia_smi_available": True, "devices": [], "error": str(exc)}
 
 
-def collect_environment():
+def collect_environment(provenance=None):
     build = {k: (list(v) if isinstance(v, tuple) else v)
              for k, v in xgb.build_info().items()}
     ram = _total_ram_bytes()
+    if provenance is None:
+        provenance = repository_provenance(Path.cwd())
     return {
         "captured_at_utc": pd.Timestamp.now(tz="UTC").isoformat(),
         "platform": platform.platform(),
@@ -108,6 +112,7 @@ def collect_environment():
         "pandas_version": pd.__version__,
         "scikit_learn_version": sklearn.__version__,
         "use_cuda_build": bool(build.get("USE_CUDA", False)),
+        "repository": provenance,
     }
 
 
