@@ -47,7 +47,7 @@ def repository_provenance(root, repo_url=None):
             f"{root} is in detached HEAD state; check out the intended branch first"
         )
     if repo_url is None:
-        repo_url = _run_git(root, "remote", "get-url", "origin")
+        repo_url = _run_git(root, "config", "--get", "remote.origin.url")
     source = root / "src" / "experiment.py"
     if not source.is_file():
         raise RepositoryBootstrapError(f"missing source file: {source}")
@@ -86,7 +86,9 @@ def ensure_repository(repo_url, target, branch="main", log=print):
             f"{target} exists but is not a Git repository; refusing to modify it"
         )
 
-    actual_remote = _run_git(target, "remote", "get-url", "origin")
+    # Read the configured URL rather than ``remote get-url``, which applies
+    # any ``url.*.insteadOf`` transport rewrite and would hide the real origin.
+    actual_remote = _run_git(target, "config", "--get", "remote.origin.url")
     if _normalize_remote(actual_remote) != _normalize_remote(repo_url):
         raise RepositoryBootstrapError(
             f"origin is {actual_remote!r}, expected {repo_url!r}; refusing to update"

@@ -124,6 +124,24 @@ def test_incorrect_origin_remote_is_rejected(tmp_path):
     assert _head(checkout) == before
 
 
+def test_diverged_history_is_rejected_without_rewriting(tmp_path):
+    origin, seed = _make_origin(tmp_path)
+    checkout = tmp_path / "checkout"
+    ensure_repository(str(origin), checkout, log=lambda *_: None)
+    (checkout / "local.txt").write_text("local\n", encoding="utf-8")
+    _commit(checkout, "local only")
+    before = _head(checkout)
+
+    (seed / "remote.txt").write_text("remote\n", encoding="utf-8")
+    _commit(seed, "remote only")
+    _git(["push", "origin", "main"], seed)
+
+    with pytest.raises(RepositoryBootstrapError, match="diverged"):
+        ensure_repository(str(origin), checkout, log=lambda *_: None)
+
+    assert _head(checkout) == before
+
+
 def test_failed_fetch_does_not_continue_with_stale_code(tmp_path):
     origin, _ = _make_origin(tmp_path)
     checkout = tmp_path / "checkout"
