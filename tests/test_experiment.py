@@ -1,5 +1,9 @@
+import ast
+import contextlib
 import hashlib
+import io
 import json
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -258,6 +262,49 @@ def test_cuda_success_requires_effective_cuda_device(monkeypatch):
     assert result["training_ok"] is True
     assert result["effective_device"] == "cuda"
     assert result["error"] is None
+
+
+NOTEBOOK_PATH = (Path(__file__).resolve().parents[1]
+                 / "notebooks" / "ECG5000_CPU_GPU_Comparison.ipynb")
+
+
+def test_cuda_gate_cell_binds_validate_cuda_itself():
+    """The notebook's CUDA gate must not rely on a previous cell's import.
+
+    Regression: the published notebook called ``validate_cuda()`` in a cell
+    whose name came from cell 14, so any session that did not execute cell 14
+    (partial run, out-of-order execution, stale kernel) failed there with
+    ``NameError: name 'validate_cuda' is not defined`` instead of validating
+    CUDA.  Executing the gate cell in a fresh namespace reproduces that order
+    independence without needing a physical GPU.
+    """
+    notebook = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
+    gate_cells = [
+        "".join(cell["source"]) for cell in notebook["cells"]
+        if cell["cell_type"] == "code"
+        and "cuda_check = validate_cuda(" in "".join(cell["source"])
+    ]
+    assert gate_cells, "notebook no longer contains a CUDA validation cell"
+    source = gate_cells[0]
+
+    imported = {alias.name
+                for node in ast.walk(ast.parse(source))
+                if isinstance(node, ast.ImportFrom)
+                for alias in node.names}
+    assert "validate_cuda" in imported, (
+        "the CUDA gate cell must import validate_cuda itself, not reuse a "
+        "name bound by an earlier cell")
+
+    namespace = {}
+    with contextlib.redirect_stdout(io.StringIO()):
+        exec(compile(source, "<notebook cuda gate cell>", "exec"), namespace)
+
+    assert callable(namespace.get("validate_cuda"))
+    assert namespace["validate_cuda"] is experiment.validate_cuda
+    assert isinstance(namespace["cuda_check"], dict)
+    assert {"cuda_build", "training_ok", "effective_device", "error",
+            "warnings"} <= set(namespace["cuda_check"])
+    assert isinstance(namespace["CUDA_AVAILABLE"], bool)
 
 
 def test_cuda_training_error_is_captured(monkeypatch):
