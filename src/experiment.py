@@ -1,6 +1,7 @@
 """Model configuration, reproducible split and single-run training primitives."""
 
 import json
+import re
 import time
 import warnings
 
@@ -83,12 +84,27 @@ def booster_device(booster):
     return config["learner"]["generic_param"].get("device")
 
 
+_CUDA_DEVICE = re.compile(r"cuda(?::\d+)?")
+
+
+def is_cuda_device(device):
+    """Return True only for a CUDA device string XGBoost actually reports.
+
+    XGBoost resolves ``device="cuda"`` to the concrete ordinal, so a genuine
+    GPU booster commonly reports ``"cuda:0"``.  Accept ``cuda`` and
+    ``cuda:<non-negative ordinal>`` exactly; reject ``cpu``, prefixes such as
+    ``cuda:``/``cudafoo`` and any other device string.
+    """
+    return isinstance(device, str) and _CUDA_DEVICE.fullmatch(device) is not None
+
+
 def validate_cuda(max_boost_round=5, verbose=True):
     """Prove that a real XGBoost CUDA training operation succeeds.
 
     A CUDA build flag or an ``nvidia-smi`` listing is not sufficient evidence,
     so this trains a tiny model on the GPU and checks that the resulting
-    booster reports ``device == "cuda"``.  It never raises; the returned dict
+    booster reports a CUDA device (``"cuda"`` or a resolved ordinal such as
+    ``"cuda:0"``).  It never raises; the returned dict
     carries the outcome so callers can stop GPU work explicitly.
     """
     result = {
@@ -115,7 +131,7 @@ def validate_cuda(max_boost_round=5, verbose=True):
         result["warnings"] = [str(w.message) for w in caught]
         result["training_ok"] = True
         result["effective_device"] = booster_device(booster)
-        if result["effective_device"] != "cuda":
+        if not is_cuda_device(result["effective_device"]):
             result["training_ok"] = False
             result["error"] = (
                 "training completed but the booster reports "

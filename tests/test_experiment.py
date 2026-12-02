@@ -19,7 +19,8 @@ from src.data_loader import (DatasetVerificationError, EXPECTED_CLASS_COUNTS,
                              split_features_target, validate_dataframe,
                              verify_artifact)
 from src.evaluation import compute_metrics, parity_check, speedup
-from src.experiment import MODEL_PARAMS, booster_device, make_split, model_params
+from src.experiment import (MODEL_PARAMS, booster_device, is_cuda_device,
+                            make_split, model_params)
 
 
 def make_valid_df(rows=EXPECTED_ROWS, features=EXPECTED_FEATURES, seed=0):
@@ -264,6 +265,50 @@ def test_cuda_success_requires_effective_cuda_device(monkeypatch):
     assert result["error"] is None
 
 
+@pytest.mark.parametrize("device", ["cuda", "cuda:0", "cuda:1", "cuda:12"])
+def test_cuda_device_predicate_accepts_cuda_and_ordinals(device):
+    assert is_cuda_device(device) is True
+
+
+def test_cuda_probe_with_resolved_ordinal_succeeds(monkeypatch):
+    """Regression: a real T4 booster reports ``cuda:0``, not ``cuda``."""
+    calls = []
+
+    class FakeBooster:
+        def save_config(self):
+            return json.dumps({"learner": {"generic_param": {"device": "cuda:0"}}})
+
+    def fake_train(*args, **kwargs):
+        calls.append(kwargs)
+        return FakeBooster()
+
+    monkeypatch.setattr(experiment.xgb, "build_info",
+                        lambda: {"USE_CUDA": True, "CUDA_VERSION": (13, 3)})
+    monkeypatch.setattr(experiment.xgb, "train", fake_train)
+    result = experiment.validate_cuda(verbose=False)
+    assert calls, "the CUDA probe must still actually train"
+    assert result["training_ok"] is True
+    assert result["effective_device"] == "cuda:0"
+    assert result["error"] is None
+
+
+@pytest.mark.parametrize("device", ["cpu", "", "cuda:", "cuda:x", "cudafoo",
+                                   "gpu", "cuda:-1", "cuda:0:1", "CUDA", None, 0])
+def test_non_cuda_device_strings_are_rejected(monkeypatch, device):
+    class FakeBooster:
+        def save_config(self):
+            return json.dumps({"learner": {"generic_param": {"device": device}}})
+
+    monkeypatch.setattr(experiment.xgb, "build_info",
+                        lambda: {"USE_CUDA": True, "CUDA_VERSION": (13, 3)})
+    monkeypatch.setattr(experiment.xgb, "train", lambda *a, **k: FakeBooster())
+    assert is_cuda_device(device) is False
+    result = experiment.validate_cuda(verbose=False)
+    assert result["training_ok"] is False
+    assert result["effective_device"] == device
+    assert "silent fallback" in result["error"]
+
+
 NOTEBOOK_PATH = (Path(__file__).resolve().parents[1]
                  / "notebooks" / "ECG5000_CPU_GPU_Comparison.ipynb")
 
@@ -305,6 +350,29 @@ def test_cuda_gate_cell_binds_validate_cuda_itself():
     assert {"cuda_build", "training_ok", "effective_device", "error",
             "warnings"} <= set(namespace["cuda_check"])
     assert isinstance(namespace["CUDA_AVAILABLE"], bool)
+
+
+def test_cuda_gate_proceeds_when_validation_succeeds(monkeypatch):
+    """The gate must enable the GPU arm when a CUDA device is confirmed."""
+    notebook = json.loads(NOTEBOOK_PATH.read_text(encoding="utf-8"))
+    source = next(
+        "".join(cell["source"]) for cell in notebook["cells"]
+        if cell["cell_type"] == "code"
+        and "cuda_check = validate_cuda(" in "".join(cell["source"])
+    )
+
+    def fake_validate_cuda(verbose=False):
+        return {"cuda_build": True, "cuda_version": (13, 3),
+                "training_ok": True, "effective_device": "cuda:0",
+                "error": None, "warnings": []}
+
+    monkeypatch.setattr(experiment, "validate_cuda", fake_validate_cuda)
+    namespace = {}
+    with contextlib.redirect_stdout(io.StringIO()):
+        exec(compile(source, "<notebook cuda gate cell>", "exec"), namespace)
+
+    assert namespace["cuda_check"]["effective_device"] == "cuda:0"
+    assert namespace["CUDA_AVAILABLE"] is True
 
 
 def test_cuda_training_error_is_captured(monkeypatch):
