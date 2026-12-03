@@ -3,8 +3,10 @@
 
 **Technical report**
 **Repository:** `https://github.com/harisrana-dev/ECG5000-CPU-GPU`
-**Benchmark session:** 2026-12-02
-**Status:** CPU arm measured; GPU arm pending a validated CUDA execution environment
+**Benchmark sessions:** 2026-12-02 (historical CPU-only) and 2026-12-03 (verified paired CPU/GPU)
+**Verified source commit:** `6cac9a09174e6f916f2fe85037ae480abbad2636`
+**Canonical archive SHA-256:** `dfd059c1e9a1c3e3f96941a6835f60ac4652b442468318f04c596bd9e2018cc9`
+**Status:** COMPLETE — both arms measured in one session on a Tesla T4; CUDA training validated; parity passed
 
 ---
 
@@ -14,23 +16,29 @@ This report documents a controlled comparison of XGBoost training on a CPU and
 on an NVIDIA GPU through the CUDA backend, using the ECG5000 heartbeat benchmark
 dataset from OpenML (dataset 44794, version 2). The experiment fixes the dataset,
 hash, split, hyperparameters and boosting rounds; the only manipulated factor is
-the XGBoost `device` parameter. The CPU arm was executed on the development
-machine (8 logical cores, Windows 11, XGBoost 3.4.1): across five measured
-repetitions after two warm-ups, median training-only time was **7.063 s**
-(mean 8.217 s, standard deviation 1.953 s, coefficient of variation 23.76%), with
-a median end-to-end time of **7.102 s** including `DMatrix` construction. Test
-accuracy was **0.9920** and macro-F1 **0.9918** on every CPU repetition. The
-high coefficient of variation is treated as a finding about host-level noise,
-not smoothed away: the median is reported as the primary statistic, and
-cross-session replication is recommended before drawing strong conclusions. The GPU
-arm could not be executed: although the installed XGBoost library reports
-`USE_CUDA=True`, the machine has no visible NVIDIA device, and a real
-`device="cuda"` training call silently fell back to the CPU. That fallback was
-detected by inspecting the effective booster configuration, so no GPU timing,
-speed-up or comparison chart is reported. The GPU arm remains explicitly
-**PENDING**. The report frames the methodology, measurement boundaries and
-threats to validity so the experiment can be completed on GPU hardware without
-changing the design.
+the XGBoost `device` parameter. A verified paired session was executed in Google
+Colab on an NVIDIA Tesla T4 with a 2-vCPU host (XGBoost 3.4.1, CUDA 13.3,
+Python 3.13.16), bootstrapped from published commit `6cac9a0` with a clean
+worktree. After two warm-ups, five measured repetitions per device produced a
+median training-only time of **1.7549 s on the CPU** and **0.4160 s on the T4**,
+and a median end-to-end time (`DMatrix` construction plus training) of
+**1.7631 s** and **0.4237 s** respectively. The headline median-based speed-up is
+**4.22× for training-only** and **4.16× for end-to-end**. Test metrics were
+identical on both devices (accuracy **0.9910**, macro-F1 **0.9907**; macro-F1
+difference 0.0, per-class recall differences [0.0, 0.0]), passing the pre-declared
+parity tolerances. One CPU repetition was an outlier at **3.6061 s**; it is
+retained and explains why the mean-based ratio (5.30×) is larger than the median
+ratio and is not used as the headline. The conclusion is explicitly scoped to
+this workload, software stack and environment; it does not claim that GPUs are
+universally faster for tabular training.
+
+A historical CPU-only session (Windows 11, 8 logical cores, 2026-12-02) is
+preserved as a separate record. In that session the installed XGBoost reported
+`USE_CUDA=True` but no NVIDIA device was visible, and a real `device="cuda"`
+training call silently fell back to the CPU; the fallback was detected by
+inspecting the effective booster configuration. Those CPU numbers (median
+7.063 s, CV 23.76%) are reported for traceability and are **not** compared with
+the T4 measurements, because device and host would be confounded.
 
 ---
 
@@ -272,10 +280,33 @@ The CPU model string is the identifier exposed by the platform, not a marketing
 name. XGBoost's thread count was not overridden, so OpenMP used the available
 logical cores.
 
-### 8.2 GPU environment (not available)
+### 8.2 Verified paired GPU environment (measured)
 
-No GPU timing is reported. The installed XGBoost library is a CUDA build, but
-the host exposes no NVIDIA device. The validation call produced:
+The verified paired session ran in Google Colab on a Tesla T4. Both arms were
+measured on this same host, sequentially, with the same binary.
+
+| Item | Value |
+|---|---|
+| Platform | Linux 6.6.159+, x86_64, glibc 2.39 (Google Colab) |
+| CPU | Intel Xeon @ 2.00 GHz, 2 logical cores |
+| RAM | 12.67 GiB |
+| GPU | NVIDIA Tesla T4, 15,360 MiB |
+| NVIDIA driver | 580.82.07 |
+| CUDA | 13.3 |
+| Python | 3.13.16 |
+| XGBoost | 3.4.1, `USE_CUDA=true`, NCCL 2.30.7 |
+| NumPy / pandas / scikit-learn | 2.4.6 / 2.2.3 / 1.6.1 |
+| Repository commit | `6cac9a09174e6f916f2fe85037ae480abbad2636`, `main`, clean at bootstrap |
+
+CUDA validation executed a real training call and inspected the booster:
+`training_ok=true`, `effective_device="cuda:0"`, `gpu_status="executed"`, no
+error. The GPU arm is therefore backed by successful GPU training, not by a
+build flag or an inventory listing.
+
+### 8.3 Historical CPU-only environment (2026-12-02)
+
+In the historical session the installed XGBoost library was a CUDA build, but
+the host exposed no NVIDIA device. The validation call produced:
 
 ```
 WARNING: No visible GPU is found, setting device to CPU.
@@ -284,21 +315,19 @@ WARNING: Device is changed from GPU to CPU as we couldn't find any available GPU
 
 The effective booster configuration then reported `device="cpu"`. This is a
 concrete example of silent fallback and the reason the validation checks the
-booster configuration rather than trusting `USE_CUDA` or `nvidia-smi`.
+booster configuration rather than trusting `USE_CUDA` or `nvidia-smi`. The
+historical CPU numbers are preserved but are not used in the CPU/GPU comparison.
 
-### 8.3 GPU environment required to complete the experiment
-
-The notebook is designed for Google Colab with a GPU accelerator. The required
-evidence for a valid GPU run is:
+### 8.4 Requirements for a valid GPU run
 
 1. a GPU runtime selected;
 2. an XGBoost wheel with CUDA support for the runtime's CUDA version;
 3. successful CUDA training in `validate_cuda`;
 4. effective booster `device == "cuda"`.
 
-The exact GPU model, driver, CUDA version and XGBoost build must be captured in
-`results/raw/environment.json` for that session and must not be pooled with the
-CPU session's environment record.
+The exact GPU model, driver, CUDA version and XGBoost build are captured in
+`results/raw/environment.json` for the verified session and are not pooled with
+the historical CPU-only environment record.
 
 ---
 
@@ -400,11 +429,14 @@ is a result.
 
 ## 12. Experimental results
 
-### 12.1 Verified CPU benchmark (5 measured repetitions)
+Two benchmark sessions are reported. Only the second compares devices.
 
-Warm-up runs (excluded from summary): 6.692 s and 8.223 s training-only. No
-stable cold-start ordering is visible in this session; the warm-up and measured
-distributions overlap heavily, which itself points to host-level interference.
+### 12.1 Historical CPU-only session (2026-12-02, preserved)
+
+Windows 11, 8 logical CPUs, no visible GPU. Warm-up runs (excluded from summary):
+6.692 s and 8.223 s training-only. No stable cold-start ordering is visible;
+the warm-up and measured distributions overlap, which points to host-level
+interference.
 
 | Repetition | Run order | Training (s) | End-to-end (s) | DMatrix (s) |
 |---:|---:|---:|---:|---:|
@@ -424,11 +456,11 @@ distributions overlap heavily, which itself points to host-level interference.
 | Minimum | 6.5087 | 6.5451 |
 | Maximum | 10.9195 | 10.9559 |
 
-Because the GPU arm did not run, all CPU repetitions have run order 1 in this
-session. Counterbalancing is implemented and will take effect when both devices
-are present.
+All CPU repetitions have run order 1 because no GPU arm ran in this session.
+The original artifacts are preserved unchanged under
+`results/historical_cpu_only_2026-12-02/`.
 
-### 12.2 CPU classification quality
+### 12.2 Historical CPU classification quality
 
 The five CPU repetitions produced identical predictions:
 
@@ -443,106 +475,162 @@ The five CPU repetitions produced identical predictions:
 | Recall, class 1 | 0.9914 |
 | Confusion matrix | [[413, 3], [5, 579]] |
 
-Rows are true labels and columns are predictions, so the CPU model missed 5
-class-1 heartbeats and falsely flagged 3 class-0 heartbeats. Determinism across
-repetitions is expected on a fixed CPU backend with fixed seeds and no
-early-stopping feedback.
+Rows are true labels and columns are predictions: 5 missed class-1 heartbeats
+and 3 falsely flagged class-0 heartbeats. This session is retained for
+traceability and is not pooled with the Colab session.
 
-### 12.3 GPU results
+### 12.3 Verified paired CPU/GPU session (2026-12-03, Tesla T4)
 
-**PENDING.** No GPU device was available. The CUDA build flag was true, but a
-real training call fell back to CPU and the effective device check rejected the
-run. No GPU timing, accuracy, speed-up, chart or comparison row is reported.
-This report does not substitute CPU numbers for the GPU arm.
+Source and environment: commit
+`6cac9a09174e6f916f2fe85037ae480abbad2636` on `main`,
+`worktree_clean_at_bootstrap=true`,
+`experiment_py_sha256=5b67336fc1460d4e26d3f8bef2b6e2f7d74f66b92d72aa2211fe622cffa934b5`
+(equal to the committed blob), CUDA 13.3, XGBoost 3.4.1, Tesla T4 with driver
+580.82.07, 2-vCPU Xeon host, 12.67 GiB RAM, Python 3.13.16. CUDA validation
+reported `training_ok=true` and `effective_device="cuda:0"`.
+
+Measured repetitions (warm-ups excluded):
+
+| Device | Rep | Run order | Training (s) | End-to-end (s) | DMatrix (s) |
+|---|---:|---:|---:|---:|---:|
+| CPU | 1 | 1 | 1.6671 | 1.6741 | 0.0069 |
+| CUDA | 1 | 2 | 0.4160 | 0.4237 | 0.0077 |
+| CUDA | 2 | 1 | 0.3084 | 0.3172 | 0.0088 |
+| CPU | 2 | 2 | 1.7701 | 1.7781 | 0.0080 |
+| CPU | 3 | 1 | 1.7549 | 1.7631 | 0.0082 |
+| CUDA | 3 | 2 | 0.4655 | 0.4798 | 0.0143 |
+| CUDA | 4 | 1 | 0.3645 | 0.3774 | 0.0129 |
+| CPU | 4 | 2 | 3.6061 | 3.6217 | 0.0157 |
+| CPU | 5 | 1 | 1.7375 | 1.7451 | 0.0077 |
+| CUDA | 5 | 2 | 0.4323 | 0.4405 | 0.0081 |
+
+Warm-ups (excluded): CPU 2.4069 s and 1.6859 s; CUDA 0.4231 s and 0.3421 s
+training-only, with end-to-end values 2.4368 s, 1.6931 s, 0.4308 s and 0.3493 s.
+CUDA context creation and allocator growth are absorbed by the CUDA warm-ups.
+
+| Statistic | CPU training | CPU end-to-end | GPU training | GPU end-to-end |
+|---|---:|---:|---:|---:|
+| n | 5 | 5 | 5 | 5 |
+| Median | 1.7549 | 1.7631 | 0.4160 | 0.4237 |
+| Mean | 2.1071 | 2.1164 | 0.3973 | 0.4077 |
+| Std. deviation | 0.8389 | 0.8425 | 0.0617 | 0.0625 |
+| Coefficient of variation | 39.81% | 39.81% | 15.52% | 15.33% |
+| Minimum | 1.6671 | 1.6741 | 0.3084 | 0.3172 |
+| Maximum | 3.6061 | 3.6217 | 0.4655 | 0.4798 |
+
+`DMatrix` construction is 0.0080 s at the CPU median (0.45% of end-to-end) and
+0.0088 s at the GPU median (2.08%).
+
+**Retained CPU outlier.** CPU repetition 4 took 3.6061 s, about 2.06× the median
+of the other four (≈1.7462 s). It is a real measurement and is retained. It pulls
+the CPU mean above the median (2.1071 s vs 1.7549 s), raises the sample standard
+deviation to 0.8389 s and the coefficient of variation to 39.81%. The GPU CV is
+15.52%. Medians are therefore the primary statistic, and the mean-based ratio is
+reported only as a secondary, outlier-inflated figure.
+
+Both arms produced identical predictions on all ten repetitions:
+
+| Metric | Value |
+|---|---:|
+| Accuracy | 0.9910 |
+| Macro-F1 | 0.9907 |
+| Weighted-F1 | 0.9910 |
+| Macro precision | 0.9903 |
+| Macro recall | 0.9913 |
+| Recall, class 0 | 0.9928 |
+| Recall, class 1 | 0.9897 |
+| Confusion matrix | [[413, 3], [6, 578]] |
+
+Nine test cases were misclassified: 3 false positives and 6 false negatives.
+Parity passed with an absolute macro-F1 difference of 0.0 (tolerance 0.01) and
+per-class recall differences of [0.0, 0.0] (tolerance 0.02). Predictions were
+not adjusted to force agreement. Full artifacts are under `results/raw/` and
+`results/summaries/`.
 
 ### 12.4 Relationship to the earlier smoke test
 
 An earlier project revision recorded a single CPU smoke test of approximately
 3.06 s with accuracy 0.992 and macro-F1 0.9918. No raw timing log from that run
 was persisted. It is a one-off sanity check, not a benchmark, and its timing is
-not directly comparable with the five-repetition median above because machine
-state, warm-up treatment and timing boundaries were not recorded. The smoke-test
-number is retained here for traceability only.
+not directly comparable with either five-repetition session above because
+machine state, warm-up treatment and timing boundaries were not recorded. The
+smoke-test number is retained here for traceability only.
 
 ---
 
 ## 13. Performance analysis
 
-### 13.1 What the CPU numbers say
+### 13.1 The paired result
 
-The CPU's median training time is 7.063 s, but the coefficient of variation is
-23.76% and individual repetitions range from 6.509 s to 10.919 s. This is a
-noisy session, not a tight measurement. The mean (8.217 s) exceeds the median
-(7.063 s), so the distribution is right-skewed: one or more repetitions were
-slow. Likely causes include background CPU contention, frequency scaling or a
-power/thermal transition on a shared desktop host. With five observations the
-median is the more robust location estimate, but the dispersion is large enough
-that a single session should not be treated as a definitive latency measure.
+Within the verified session, the GPU's median training-only time (0.4160 s) is
+4.22× lower than the CPU's (1.7549 s); the end-to-end medians give 4.16×. Both
+windows agree closely because `DMatrix` construction is small relative to
+training: 0.0080 s for the CPU (0.45% of end-to-end) and 0.0088 s for the GPU
+(2.08%). The end-to-end window is slightly less favourable to the GPU because
+its data-preparation share is larger, but it does not change the qualitative
+result. No pooling with the historical Windows session is performed.
 
-The difference between median training-only time (7.0629 s) and median
-end-to-end time (7.1020 s) is 0.0391 s, about 0.55% of the total. `DMatrix`
-construction is therefore a small share of cost on this machine, and the narrow
-and broad timing windows lead to the same qualitative conclusion for the CPU.
-The derived `DMatrix` times range from 0.020 s to 0.039 s, so this conclusion is
-not an artefact of one repetition.
+This is the expected shape for a small tabular workload whose fixed GPU costs
+(context, kernel dispatch, transfer) are amortised over only 200 rounds: the T4
+still wins comfortably, but by a factor of four, not by the orders of magnitude
+that large neural workloads exhibit.
 
-The high variance is itself a result worth reporting. It means that a GPU/CPU
-comparison of a few percent would be uninterpretable without more repetitions or
-a quieter measurement environment. A cross-session replication design is
-recommended before any fine-grained speed-up claim is made.
+### 13.2 The CPU outlier and dispersion
 
-### 13.2 What cannot yet be said
+CPU repetition 4 measured 3.6061 s, versus ≈1.7462 s for the other four. The
+outlier is retained. Its effect on the statistics is concrete: the CPU mean
+(2.1071 s) is 20% above the median (1.7549 s), the sample standard deviation is
+0.8389 s, and the coefficient of variation is 39.81%. By contrast, the GPU
+values are tightly clustered (CV 15.52%). This is exactly the situation the
+protocol anticipates: medians are robust to the host-noise spike, means are not.
+The mean-based speed-up of 5.30× is therefore reported as a secondary number and
+must not be used as the headline. The outlier also means a single five-repetition
+session cannot support a fine-grained latency claim; replication would tighten
+the interval.
 
-No statement about CPU/GPU speed-up can be made. The GPU arm has no valid
-measurement. Any claimed speed-up would be fabricated. The comparison table and
-the required comparison figures remain pending.
+### 13.3 The CPU baseline is environment-specific
 
-### 13.3 Expected GPU overheads to examine when the arm runs
+The historical CPU-only session (8 logical cores, Windows) measured a 7.063 s
+median; the Colab CPU arm here measures 1.755 s. Those numbers are not
+contradictory and are not compared: they come from different hosts, operating
+systems, Python versions and background loads. The 4.22× ratio is against the
+2-vCPU Colab CPU that shared the T4 session. It should not be presented as the
+speed-up against a desktop CPU, nor as a hardware-independent property of
+XGBoost.
 
-When a validated GPU execution is available, interpretation should consider:
+### 13.4 Interpreting the ratio
 
-- **Kernel launch overhead.** Each histogram and split-evaluation stage may
-  launch kernels; at this problem size, fixed dispatch cost is significant.
-- **Context and allocation cost.** CUDA context creation and memory allocation
-  occur in warm-ups and should not contaminate measured repetitions.
-- **Transfer and quantisation.** Input data must reach the device and the
-  histogram/split structures must be managed on it. End-to-end timing captures
-  the visible part of this; training-only timing may hide asynchronous transfers.
-- **Occupancy.** 3,998 rows and 140 features may not generate enough parallel
-  work to saturate the device, especially for shallow trees.
-- **CPU baseline strength.** XGBoost's CPU `hist` uses OpenMP across eight
-  logical cores here. The comparison is GPU versus a competent parallel CPU
-  implementation, not GPU versus single-threaded code.
-- **Hardware variability.** A Colab T4, L4 and A100 have different bandwidth,
-  clocks and PCIe paths; results must be reported per device.
-
-### 13.4 Decision rule for interpreting the eventual comparison
-
-If the GPU median is lower, report the ratio and both timing windows. If the GPU
-median is higher, report the slowdown without reframing it as a failure. In
-either case, state the dataset size, the number of rounds, the hardware and the
-measurement boundary. A result without those qualifiers is not portable.
+The decision rule remains: report the ratio together with both timing windows,
+the dataset size, the number of rounds, the GPU model and the measurement
+boundary. A ratio without those qualifiers is not portable. Results below 1.0
+would have been equally valid; here the measured direction is GPU-faster within
+the stated scope only.
 
 ---
 
 ## 14. CPU/GPU comparison
 
-| Quantity | CPU | GPU |
-|---|---:|---:|
-| Measured repetitions | 5 | PENDING |
-| Median training time | 7.0629 s | PENDING |
-| Mean training time | 8.2169 s | PENDING |
-| Std. deviation | 1.9525 s | PENDING |
-| Coefficient of variation | 23.76% | PENDING |
-| Median end-to-end time | 7.1020 s | PENDING |
-| Accuracy | 0.9920 | PENDING |
-| Macro-F1 | 0.9918 | PENDING |
-| Speed-up (CPU median / GPU median) | — | PENDING |
-| Parity check | — | PENDING |
+Paired values from the 2026-12-03 Colab session (Tesla T4, 2-vCPU host):
 
-`results/summaries/cpu_gpu_comparison.csv` is intentionally not created while
-the GPU arm is pending. Creating a one-sided "comparison" would misrepresent the
-evidence.
+| Quantity | CPU | GPU (T4) | CPU/GPU ratio |
+|---|---:|---:|---:|
+| Measured repetitions | 5 | 5 | — |
+| Median training time | 1.7549 s | 0.4160 s | **4.22×** |
+| Median end-to-end time | 1.7631 s | 0.4237 s | **4.16×** |
+| Mean training time | 2.1071 s | 0.3973 s | 5.30× |
+| Mean end-to-end time | 2.1164 s | 0.4077 s | 5.19× |
+| Std. deviation (training) | 0.8389 s | 0.0617 s | — |
+| Coefficient of variation (training) | 39.81% | 15.52% | — |
+| Accuracy | 0.9910 | 0.9910 | — |
+| Macro-F1 | 0.9907 | 0.9907 | — |
+| Weighted-F1 | 0.9910 | 0.9910 | — |
+| Macro-F1 difference | — | 0.0 | — |
+| Per-class recall difference | — | [0.0, 0.0] | — |
+
+`results/summaries/cpu_gpu_comparison.csv` and
+`results/summaries/parity_check.json` contain these values. The comparison uses
+only the paired session; the historical CPU-only session remains a separate,
+preserved record and is not one side of this table.
 
 ---
 
@@ -557,11 +645,12 @@ units. Histogram accumulation over a few thousand rows may leave many lanes
 idle, particularly for shallow trees where each node has limited rows.
 
 The number of boosting rounds (200) creates repeated opportunities to amortise
-context and transfer costs, but it also repeats launch overhead. Whether the
-balance favours the GPU is an empirical question. The benchmark's two timing
-windows are designed to expose a common failure mode: a GPU can appear faster in
-a narrow kernel measurement while the full pipeline, including data preparation
-and transfer, is slower.
+context and transfer costs, but it also repeats launch overhead. On the measured
+T4 the balance favoured the GPU by 4.22× in the training-only window and 4.16×
+end-to-end. The small gap between those windows is informative: `DMatrix`
+construction is a modest share of cost at this size, so data preparation does
+not overturn the narrow-window result. The benchmark still reports both windows
+because that need not hold on other hardware or dataset sizes.
 
 Scalability is not established by this experiment. As row count and feature
 count grow, histogram work per kernel grows, occupancy improves and transfer
@@ -578,8 +667,9 @@ future work, not a conclusion of this report.
 - Background processes, CPU frequency scaling and thermal state affect wall-clock
   timing. The coefficient of variation quantifies within-session noise only.
 - Five repetitions are enough to summarise dispersion but not enough for a
-  high-power significance test. In the reported session the coefficient of
-  variation was 23.76%, indicating substantial host-level interference.
+  high-power significance test. In the paired session the CPU coefficient of
+  variation was 39.81%, driven by one retained 3.6061 s outlier; the GPU CV was
+  15.52%.
 - The CPU run used the default OpenMP thread count. Changing it would change the
   baseline.
 - GPU timing assumes synchronous `xgb.train`; this is documented but not
@@ -589,10 +679,11 @@ future work, not a conclusion of this report.
 
 **External validity.**
 
-- One dataset, one model configuration, one machine. Results do not generalise
-  to larger datasets, deeper trees, different `max_bin` values or distributed
-  training.
-- The GPU arm is incomplete, so no device comparison exists yet.
+- One dataset, one model configuration, one paired session. Results do not
+  generalise to larger datasets, deeper trees, different `max_bin` values or
+  distributed training.
+- The CPU baseline is a 2-vCPU Colab host; the ratio does not transfer to desktop
+  or server CPUs with different core counts.
 - Colab hardware is assigned by the platform and may vary between sessions. GPU
   model and driver must be recorded per session and not pooled.
 
@@ -606,9 +697,12 @@ future work, not a conclusion of this report.
 
 **Conclusion validity.**
 
-- The absence of GPU evidence is a blocker, not a negative result.
-- The historical 3.06 s smoke test is not comparable to the five-repetition
+- The 4.22× result is scoped to this workload, stack and environment; it is not
+  evidence that GPUs are universally faster for tabular training.
+- The historical 3.06 s smoke test is not comparable to either five-repetition
   benchmark and is not used in any inference.
+- The historical CPU-only session and the paired T4 session must not be combined
+  into one comparison; only the paired session supports a device ratio.
 
 ---
 
@@ -616,40 +710,46 @@ future work, not a conclusion of this report.
 
 This work delivers a reproducible, hash-verified XGBoost benchmark for ECG5000
 with a controlled CPU/CUDA design, explicit timing boundaries, per-repetition
-records, parity criteria and artifact serialization. The CPU arm was executed
-and produced a median training time of 7.063 s (mean 8.217 s, coefficient of
-variation 23.76%), accuracy 0.9920 and macro-F1 0.9918 across five repetitions.
-The high variance across repetitions is reported as a finding about host-level
-noise and is a reason to replicate across sessions before making fine-grained
-performance claims. The dataset provenance was audited and corrected after
-discovering that the previous local artifact was an HTML error page rather than
-the pinned Parquet file.
+records, parity criteria and artifact serialization. A verified paired session
+was executed in Google Colab on a Tesla T4 from published commit `6cac9a0` with
+a clean worktree. Across five measured repetitions per device after two
+warm-ups, median training-only time was **1.7549 s on the 2-vCPU CPU** and
+**0.4160 s on the T4**, a **4.22×** ratio; median end-to-end time was 1.7631 s
+and 0.4237 s, a **4.16×** ratio. The one retained CPU outlier (3.6061 s) inflates
+the mean-based ratio to 5.30×, which is why the median is the headline. Both arms
+scored accuracy 0.9910 and macro-F1 0.9907, with a macro-F1 difference of 0.0
+and per-class recall differences of [0.0, 0.0], passing the pre-declared parity
+tolerances. CUDA validation confirmed real GPU training (`effective_device`
+`cuda:0`), so no CPU fallback was relabelled.
 
-The GPU arm remains pending. The CUDA validation correctly refused to treat a
-silent CPU fallback as GPU execution, which is the central methodological
-safeguard of the project. No speed-up is claimed. The notebook, loader,
-benchmark harness, tests and result schemas are ready for a GPU-enabled Colab
-session, where the same five-repetition protocol will produce the missing
-evidence.
+The historical CPU-only Windows session is preserved unchanged. Its GPU arm was
+rejected after a silent CPU fallback, which remains the central methodological
+safeguard of the project and the reason the notebook inspects the effective
+booster rather than trusting `USE_CUDA`. That session is not mixed with the T4
+results. The dataset provenance was audited and corrected after discovering that
+the previous local artifact was an HTML error page rather than the pinned
+Parquet file.
+
+The result is deliberately narrow: on this workload and environment the T4 was
+about four times faster, and no claim is made about other datasets, larger
+models, different GPUs or universal GPU advantage.
 
 ---
 
 ## 18. Future work
 
-1. **Complete the GPU arm** on a Colab T4/L4/A100 session with a CUDA-enabled
-   XGBoost wheel; preserve the raw environment record and rerun all five
-   repetitions.
-2. **Replicate across hardware** (different GPUs and CPU core counts) and report
-   per-environment results rather than pooling.
-3. **Add CUDA-event timing** to cross-check host-side wall-clock measurements
+1. **Replicate across hardware** — other GPUs such as the L4 and A100, and
+   different CPU core counts — reporting per-environment results rather than
+   pooling them, and preserving a separate environment record per session.
+2. **Add CUDA-event timing** to cross-check host-side wall-clock measurements
    and separate kernel time from transfer time.
-4. **Scale the dataset** (row and feature subsampling, or larger benchmarks) to
+3. **Scale the dataset** (row and feature subsampling, or larger benchmarks) to
    locate the CPU/GPU crossover.
-5. **Vary `max_bin`, depth and thread count** as a factorial experiment, with
+4. **Vary `max_bin`, depth and thread count** as a factorial experiment, with
    each configuration treated as a separate experiment.
-6. **Measure energy or cost** where instrumentation is available, since runtime
+5. **Measure energy or cost** where instrumentation is available, since runtime
    alone does not describe efficiency.
-7. **Increase repetitions** and use a paired design if a formal statistical test
+6. **Increase repetitions** and use a paired design if a formal statistical test
    is required.
 
 ---

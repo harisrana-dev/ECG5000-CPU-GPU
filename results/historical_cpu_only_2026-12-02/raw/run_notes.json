@@ -1,0 +1,21 @@
+{
+  "cuda_validation": {
+    "cuda_build": true,
+    "cuda_version": [
+      13,
+      3
+    ],
+    "training_ok": false,
+    "effective_device": "cpu",
+    "error": "training completed but the booster reports device='cpu'; treating as silent fallback",
+    "warnings": [
+      "[19:07:11] WARNING: C:\\actions-runner\\_work\\xgboost\\xgboost\\src\\context.cc:55: No visible GPU is found, setting device to CPU.",
+      "[19:07:11] WARNING: C:\\actions-runner\\_work\\xgboost\\xgboost\\src\\context.cc:218: Device is changed from GPU to CPU as we couldn't find any available GPU on the system."
+    ]
+  },
+  "devices_run": [
+    "cpu"
+  ],
+  "gpu_status": "PENDING \u2014 CUDA validation failed or unavailable",
+  "notebook": "notebooks/ECG5000_CPU_GPU_Comparison.ipynb"
+}

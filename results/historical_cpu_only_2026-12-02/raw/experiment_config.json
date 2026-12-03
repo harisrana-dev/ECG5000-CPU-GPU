@@ -1,0 +1,47 @@
+{
+  "dataset": {
+    "name": "ECG5000",
+    "openml_dataset_id": 44794,
+    "openml_version": 2,
+    "expected_sha256": "04d7e104dc7c16437351c26646808471826e854dde84ed26fb03bf0a7e42bc34",
+    "expected_rows": 4998,
+    "expected_features": 140,
+    "expected_class_counts": {
+      "1": 2919,
+      "0": 2079
+    }
+  },
+  "split": {
+    "test_size": 0.2,
+    "stratify": "class",
+    "random_state": 42,
+    "expected_train_rows": 3998,
+    "expected_test_rows": 1000
+  },
+  "model": {
+    "objective": "binary:logistic",
+    "eval_metric": "logloss",
+    "tree_method": "hist",
+    "max_depth": 6,
+    "learning_rate": 0.1,
+    "subsample": 0.9,
+    "colsample_bytree": 0.9,
+    "reg_lambda": 1.0,
+    "reg_alpha": 0,
+    "max_bin": 256,
+    "random_state": 42
+  },
+  "num_boost_round": 200,
+  "threshold": 0.5,
+  "benchmark": {
+    "devices": [
+      "cpu",
+      "cuda"
+    ],
+    "warmup_runs_per_device": 2,
+    "measured_repetitions_per_device": 5,
+    "order": "counterbalanced per repetition",
+    "train_timing_boundary": "xgb.train only, DMatrix prebuilt",
+    "end_to_end_timing_boundary": "DMatrix construction + xgb.train; prediction excluded"
+  }
+}

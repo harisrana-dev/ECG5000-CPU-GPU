@@ -5,9 +5,13 @@ CPU and on an NVIDIA GPU via CUDA. The dataset, split, model configuration and
 boosting rounds are fixed; the only manipulated variable is the XGBoost
 `device`.
 
-**Current status:** CPU benchmark measured (5 repetitions). GPU benchmark
-**PENDING** — no GPU was available, and a real CUDA call was caught silently
-falling back to CPU. No GPU timing or speed-up is claimed.
+**Current status:** COMPLETE. A verified paired session on Google Colab ran five
+measured repetitions per device on a Tesla T4 after two warm-ups. Median
+training-only time was 1.7549 s (CPU, 2-vCPU host) versus 0.4160 s (T4), a
+**4.22×** speed-up; end-to-end medians give **4.16×**. Parity passed with
+identical accuracy (0.9910) and macro-F1 (0.9907). The result is scoped to this
+workload and environment. The earlier CPU-only Windows session is preserved as a
+separate record.
 
 ---
 
@@ -51,16 +55,19 @@ ECG5000-CPU-GPU/
 │   ├── ECG5000_CPU_GPU_Technical_Report.md
 │   └── ECG5000_CPU_GPU_Results.md
 ├── results/
-│   ├── raw/                      # timings, metrics, environment, config, split
-│   ├── summaries/                # per-device statistics
-│   └── figures/                  # generated plots
+│   ├── raw/                      # verified paired session (2026-12-03)
+│   ├── summaries/                # per-device statistics, comparison, parity
+│   ├── figures/                  # generated plots for the paired session
+│   └── historical_cpu_only_2026-12-02/   # preserved CPU-only session
 ├── src/
 │   ├── data_loader.py            # retrieval, SHA-256 verification, validation
 │   ├── experiment.py             # model config, split, CUDA validation, timing
 │   ├── benchmark.py              # orchestration, aggregation, serialization
-│   └── evaluation.py             # metrics, speed-up, parity
+│   ├── evaluation.py             # metrics, speed-up, parity
+│   └── repo_bootstrap.py         # clean origin/main bootstrap and provenance
 ├── tests/
-│   └── test_experiment.py        # 16 unit tests, no GPU required
+│   ├── test_experiment.py        # benchmark, metrics, CUDA-gate tests
+│   └── test_repo_bootstrap.py    # bootstrap and provenance tests
 ├── requirements.txt
 └── README.md
 ```
@@ -134,7 +141,8 @@ in exactly one key: `device`.
 
 ## Installation
 
-Python 3.11+ is recommended; the reported CPU run used Python 3.13.5.
+Python 3.11+ is recommended. The verified paired session used Python 3.13.16;
+the historical CPU-only session used 3.13.5.
 
 ```bash
 git clone https://github.com/harisrana-dev/ECG5000-CPU-GPU.git
@@ -142,9 +150,11 @@ cd ECG5000-CPU-GPU
 python -m pip install -r requirements.txt
 ```
 
-The exact versions used for the reported CPU run are recorded in
-`results/raw/environment.json`. The notebook installs only missing packages and
-does not downgrade an existing CUDA-enabled XGBoost build.
+The exact versions for the verified paired session are recorded in
+`results/raw/environment.json`; the historical session's record is under
+`results/historical_cpu_only_2026-12-02/raw/environment.json`. The notebook
+installs only missing packages and does not downgrade an existing CUDA-enabled
+XGBoost build.
 
 ---
 
@@ -156,7 +166,7 @@ Run the tests (no GPU required):
 python -m pytest tests -q
 ```
 
-Expected: `16 passed`.
+Expected: `51 passed`.
 
 Execute the notebook headlessly on CPU:
 
@@ -220,58 +230,73 @@ drive.mount('/content/drive')
 
 ## Results (as measured)
 
-### CPU — 5 measured repetitions
+### Verified paired session — 2026-12-03, Tesla T4
 
-| Statistic | Training-only | End-to-end |
-|---|---:|---:|
-| Median | **7.0629 s** | 7.1020 s |
-| Mean | 8.2169 s | 8.2478 s |
-| Std. deviation | 1.9525 s | 1.9515 s |
-| Coefficient of variation | 23.76% | 23.66% |
+Both arms were measured in the same Colab session on the same host, five
+repetitions each after two warm-ups, with counterbalanced ordering. Provenance:
+commit `6cac9a09174e6f916f2fe85037ae480abbad2636` on `main`, clean worktree at
+bootstrap, archive SHA-256
+`dfd059c1e9a1c3e3f96941a6835f60ac4652b442468318f04c596bd9e2018cc9`.
 
-The high coefficient of variation reflects host-level interference in the
-reported session (individual runs ranged from 6.51 s to 10.92 s). The median is
-reported as the primary statistic; the spread is a limitation, not a claim of
-stable timing.
+| Statistic | CPU training | CPU end-to-end | GPU training | GPU end-to-end |
+|---|---:|---:|---:|---:|
+| Median | **1.7549 s** | 1.7631 s | **0.4160 s** | 0.4237 s |
+| Mean | 2.1071 s | 2.1164 s | 0.3973 s | 0.4077 s |
+| Std. deviation | 0.8389 s | 0.8425 s | 0.0617 s | 0.0625 s |
+| Coefficient of variation | 39.81% | 39.81% | 15.52% | 15.33% |
 
-| Metric | Value |
+| Comparison | CPU / GPU ratio |
 |---|---:|
-| Accuracy | 0.9920 |
-| Macro-F1 | 0.9918 |
-| Weighted-F1 | 0.9920 |
-| Recall, class 0 / class 1 | 0.9928 / 0.9914 |
-| Confusion matrix | [[413, 3], [5, 579]] |
+| Median training-only | **4.22×** |
+| Median end-to-end | **4.16×** |
+| Mean training-only (outlier-inflated; not headline) | 5.30× |
 
-Machine: Windows 11, 8 logical CPUs (Intel Family 6 Model 142), 15.85 GiB RAM,
-Python 3.13.5, XGBoost 3.4.1.
+One CPU repetition was a retained outlier at 3.6061 s. It raises the CPU mean and
+CV, which is why medians are the headline statistic.
 
-### GPU — PENDING
+| Metric | Value (both devices) |
+|---|---:|
+| Accuracy | 0.9910 |
+| Macro-F1 | 0.9907 |
+| Weighted-F1 | 0.9910 |
+| Recall, class 0 / class 1 | 0.9928 / 0.9897 |
+| Confusion matrix | [[413, 3], [6, 578]] |
+| Macro-F1 difference | 0.0 (tolerance 0.01) |
+| Per-class recall differences | [0.0, 0.0] (tolerance 0.02) |
 
-No GPU device was available. The installed XGBoost build reports `USE_CUDA=True`,
-but a real `device="cuda"` call produced:
+Environment: Linux (Colab), 2-vCPU Xeon @ 2.00 GHz, 12.67 GiB RAM, Tesla T4
+(15,360 MiB), driver 580.82.07, CUDA 13.3, Python 3.13.16, XGBoost 3.4.1.
+CUDA validation reported `training_ok=true` and `effective_device="cuda:0"`.
 
-```
-No visible GPU is found, setting device to CPU.
-Device is changed from GPU to CPU as we couldn't find any available GPU on the system.
-```
+The 4.22× result applies to this workload and environment only. It is not a claim
+that GPUs are universally faster for tabular training.
 
-The resulting booster reported `device="cpu"`, so the GPU arm was rejected. There
-is **no GPU timing, speed-up, metric or comparison chart** in this repository.
+### Historical CPU-only session — 2026-12-02 (preserved)
+
+Median training-only time was 7.0629 s (mean 8.2169 s, CV 23.76%), accuracy
+0.9920, macro-F1 0.9918, on a Windows 11 host with 8 logical CPUs. The GPU arm
+was rejected after a real CUDA call silently fell back to CPU, so that session
+contains no GPU data. It is preserved under
+`results/historical_cpu_only_2026-12-02/` and is not compared with the T4 run.
 
 ### Earlier smoke test
 
 A prior revision recorded a single CPU run of about 3.06 s with accuracy 0.992.
-No raw timing artifact was persisted. It is a sanity check, not the benchmark,
-and is not mixed with the five-repetition figures above.
+No raw timing artifact was persisted. It is a sanity check, not a benchmark, and
+is not mixed with either five-repetition session.
 
 ### Figures
 
 - `results/figures/eda_class_and_waveforms.png` — class balance and waveforms
-- `results/figures/repetition_times.png` — CPU repetition times
-- `results/figures/training_time_distribution.png` — CPU timing distribution
+- `results/figures/repetition_times.png` — CPU and CUDA times per repetition
+- `results/figures/training_time_distribution.png` — timing distributions by device
+- `results/figures/training_time_comparison.png` — median training-only time
+- `results/figures/end_to_end_comparison.png` — median end-to-end time
+- `results/figures/accuracy_comparison.png` — test accuracy by device
+- `results/figures/macro_f1_comparison.png` — test macro-F1 by device
 
-CPU/GPU comparison figures are intentionally absent until a validated GPU run
-exists. See `reports/ECG5000_CPU_GPU_Results.md` for the full pending list.
+See `reports/ECG5000_CPU_GPU_Results.md` for the full tables, artifact manifest
+and limitations.
 
 ---
 
@@ -281,17 +306,21 @@ Recorded per run:
 
 | Artifact | Purpose |
 |---|---|
-| `results/raw/benchmark_timings.csv` | Every warm-up and measured repetition |
+| `results/raw/benchmark_timings.csv` | Every warm-up and measured repetition, both devices |
 | `results/raw/evaluation_metrics.csv` | Per-repetition metrics and confusion matrices |
-| `results/raw/environment.json` | OS, CPU, RAM, GPU inventory, library versions, build flags |
+| `results/raw/environment.json` | OS, CPU, RAM, GPU, driver, library versions, build flags, provenance |
 | `results/raw/experiment_config.json` | Dataset, split, model and benchmark configuration |
 | `results/raw/split_indices.json` | Exact train/test indices plus split SHA-256 |
 | `results/raw/run_notes.json` | CUDA validation outcome and device status |
 | `results/summaries/benchmark_summary.csv` | Per-device timing statistics |
+| `results/summaries/cpu_gpu_comparison.csv` | CPU/GPU metric ratios |
+| `results/summaries/parity_check.json` | Macro-F1 and per-class recall parity |
 
-The split hash for the reported run is
+The split hash for both sessions is
 `2a6f5198d540d0ba0484637775866c595818b20c1f86dabcc3389e7d3a39001e`.
-The dataset hash is verified on every load.
+The dataset hash is verified on every load. Both sessions' raw records are kept
+separately; the historical CPU-only session lives under
+`results/historical_cpu_only_2026-12-02/`.
 
 To replicate, use the same pinned dataset hash, split seed, model configuration
 and benchmark protocol, and record the environment. Do not pool runs from
@@ -301,12 +330,15 @@ different hardware into a single sample.
 
 ## Limitations
 
-- The GPU arm is incomplete, so no CPU/GPU conclusion is available yet.
-- Results are from one machine, one dataset and one model configuration.
+- The comparison is one paired session on one GPU (Tesla T4) with a 2-vCPU CPU
+  baseline; it does not generalise to other hardware or larger workloads.
 - Five repetitions describe within-session noise, not cross-machine variance;
-  they are not enough for a high-power significance test.
-- Colab hardware assignment varies; GPU model and driver must be recorded per
-  session.
+  they are not enough for a high-power significance test. One CPU repetition was
+  a 3.6061 s outlier and is retained, giving the CPU arm a 39.81% CV.
+- The historical CPU-only Windows results are not comparable to the Colab CPU
+  arm, and the two sessions are never pooled.
+- The 4.22× ratio is scoped to this dataset, model, software stack and
+  environment; it is not evidence of universal GPU advantage.
 - Wall-clock timing excludes energy, cost and memory pressure.
 - CPU and GPU floating-point accumulation order may differ; parity tolerances
   bound but do not eliminate numerical divergence.
@@ -331,7 +363,8 @@ The suite covers:
 - metrics and confusion matrices;
 - timing aggregation, warm-up exclusion, speed-up and parity;
 - result serialization and reload;
-- CUDA unavailable, CUDA error and silent-fallback detection.
+- CUDA unavailable, CUDA error and silent-fallback detection;
+- origin-based repository bootstrap, provenance capture and rerun safety.
 
 No test requires a physical GPU or Colab.
 
