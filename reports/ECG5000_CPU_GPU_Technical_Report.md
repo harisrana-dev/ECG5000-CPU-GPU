@@ -522,7 +522,7 @@ CUDA context creation and allocator growth are absorbed by the CUDA warm-ups.
 0.0088 s at the GPU median (2.08%).
 
 **Retained CPU outlier.** CPU repetition 4 took 3.6061 s, about 2.06× the median
-of the other four (≈1.737 s). It is a real measurement and is retained. It pulls
+of the other four (≈1.7462 s). It is a real measurement and is retained. It pulls
 the CPU mean above the median (2.1071 s vs 1.7549 s), raises the sample standard
 deviation to 0.8389 s and the coefficient of variation to 39.81%. The GPU CV is
 15.52%. Medians are therefore the primary statistic, and the mean-based ratio is
@@ -577,7 +577,7 @@ that large neural workloads exhibit.
 
 ### 13.2 The CPU outlier and dispersion
 
-CPU repetition 4 measured 3.6061 s, versus ≈1.737 s for the other four. The
+CPU repetition 4 measured 3.6061 s, versus ≈1.7462 s for the other four. The
 outlier is retained. Its effect on the statistics is concrete: the CPU mean
 (2.1071 s) is 20% above the median (1.7549 s), the sample standard deviation is
 0.8389 s, and the coefficient of variation is 39.81%. By contrast, the GPU
@@ -738,19 +738,18 @@ models, different GPUs or universal GPU advantage.
 
 ## 18. Future work
 
-1. **Replicate the paired session** on other GPUs (L4, A100) and CPU core counts,
-   preserving a separate environment record per session and never pooling them.
-2. **Replicate across hardware** (different GPUs and CPU core counts) and report
-   per-environment results rather than pooling.
-3. **Add CUDA-event timing** to cross-check host-side wall-clock measurements
+1. **Replicate across hardware** — other GPUs such as the L4 and A100, and
+   different CPU core counts — reporting per-environment results rather than
+   pooling them, and preserving a separate environment record per session.
+2. **Add CUDA-event timing** to cross-check host-side wall-clock measurements
    and separate kernel time from transfer time.
-4. **Scale the dataset** (row and feature subsampling, or larger benchmarks) to
+3. **Scale the dataset** (row and feature subsampling, or larger benchmarks) to
    locate the CPU/GPU crossover.
-5. **Vary `max_bin`, depth and thread count** as a factorial experiment, with
+4. **Vary `max_bin`, depth and thread count** as a factorial experiment, with
    each configuration treated as a separate experiment.
-6. **Measure energy or cost** where instrumentation is available, since runtime
+5. **Measure energy or cost** where instrumentation is available, since runtime
    alone does not describe efficiency.
-7. **Increase repetitions** and use a paired design if a formal statistical test
+6. **Increase repetitions** and use a paired design if a formal statistical test
    is required.
 
 ---
