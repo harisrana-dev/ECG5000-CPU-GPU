@@ -23,6 +23,10 @@ def _normalize_remote(url):
     return value.lower()
 
 
+# Generated benchmark outputs under results/ are allowed to differ from HEAD.
+_CLEAN_PATHSPEC = (".", ":(exclude)results")
+
+
 def _run_git(repo, *args):
     result = subprocess.run(
         ["git", "-C", str(repo), *args],
@@ -35,6 +39,11 @@ def _run_git(repo, *args):
             f"git {' '.join(args)} failed in {repo}: {detail}"
         )
     return result.stdout.strip()
+
+
+def _source_status(repo):
+    """Return status entries outside results/, the only generated output tree."""
+    return _run_git(repo, "status", "--porcelain", "--", *_CLEAN_PATHSPEC)
 
 
 def repository_provenance(root, repo_url=None):
@@ -55,7 +64,7 @@ def repository_provenance(root, repo_url=None):
         "url": str(repo_url),
         "commit": commit,
         "branch": branch,
-        "worktree_clean": not bool(_run_git(root, "status", "--porcelain")),
+        "worktree_clean_at_bootstrap": not bool(_source_status(root)),
         "experiment_py_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
     }
 
@@ -101,12 +110,12 @@ def ensure_repository(repo_url, target, branch="main", log=print):
             "refusing to switch or rewrite branches automatically"
         )
 
-    dirty = _run_git(target, "status", "--porcelain")
+    dirty = _source_status(target)
     if dirty:
         listed = "\n".join(dirty.splitlines()[:10])
         raise RepositoryBootstrapError(
-            "working tree has local changes; commit or move them aside before "
-            f"rerunning (nothing was modified):\n{listed}"
+            "source checkout has local changes outside results/; commit or move "
+            f"them aside before rerunning (nothing was modified):\n{listed}"
         )
 
     shallow = _run_git(target, "rev-parse", "--is-shallow-repository") == "true"
@@ -144,8 +153,8 @@ def ensure_repository(repo_url, target, branch="main", log=print):
         raise RepositoryBootstrapError(
             f"branch {provenance['branch']!r} does not match {branch!r}"
         )
-    if not provenance["worktree_clean"]:
+    if not provenance["worktree_clean_at_bootstrap"]:
         raise RepositoryBootstrapError(
-            "working tree is not clean after update; refusing to run"
+            "source checkout has local changes after update; refusing to run"
         )
     return provenance
