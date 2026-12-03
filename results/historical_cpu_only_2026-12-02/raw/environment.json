@@ -1,0 +1,41 @@
+{
+  "captured_at_utc": "2026-12-02T14:08:10.742781+00:00",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "operating_system": "Windows",
+  "python_version": "3.13.5",
+  "python_executable": "C:\\Program Files\\Python313\\python.exe",
+  "cpu_model": "Intel64 Family 6 Model 142 Stepping 10, GenuineIntel",
+  "cpu_logical_cores": 8,
+  "ram_gib": 15.85,
+  "gpu_inventory": {
+    "nvidia_smi_available": false,
+    "devices": []
+  },
+  "xgboost_version": "3.4.1",
+  "xgboost_build_info": {
+    "BUILTIN_PREFETCH_PRESENT": false,
+    "CUDA_VERSION": [
+      13,
+      3
+    ],
+    "DEBUG": false,
+    "MM_PREFETCH_PRESENT": true,
+    "THRUST_VERSION": [
+      3,
+      3,
+      3
+    ],
+    "USE_CUDA": true,
+    "USE_DLOPEN_NCCL": false,
+    "USE_FEDERATED": false,
+    "USE_NCCL": false,
+    "USE_NVCOMP": false,
+    "USE_OPENMP": true,
+    "USE_RMM": false,
+    "libxgboost": "C:\\Users\\haris\\AppData\\Roaming\\Python\\Python313\\site-packages\\xgboost\\lib\\xgboost.dll"
+  },
+  "numpy_version": "2.2.6",
+  "pandas_version": "2.3.0",
+  "scikit_learn_version": "1.9.1",
+  "use_cuda_build": true
+}

@@ -1,0 +1,9 @@
+{
+  "macro_f1_diff": 0.0,
+  "macro_f1_ok": true,
+  "recall_diffs": [
+    0.0,
+    0.0
+  ],
+  "recall_ok": true
+}

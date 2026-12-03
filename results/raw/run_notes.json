@@ -5,17 +5,17 @@
       13,
       3
     ],
-    "training_ok": false,
-    "effective_device": "cpu",
-    "error": "training completed but the booster reports device='cpu'; treating as silent fallback",
+    "training_ok": true,
+    "effective_device": "cuda:0",
+    "error": null,
     "warnings": [
-      "[19:07:11] WARNING: C:\\actions-runner\\_work\\xgboost\\xgboost\\src\\context.cc:55: No visible GPU is found, setting device to CPU.",
-      "[19:07:11] WARNING: C:\\actions-runner\\_work\\xgboost\\xgboost\\src\\context.cc:218: Device is changed from GPU to CPU as we couldn't find any available GPU on the system."
+      "datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC)."
     ]
   },
   "devices_run": [
-    "cpu"
+    "cpu",
+    "cuda"
   ],
-  "gpu_status": "PENDING \u2014 CUDA validation failed or unavailable",
+  "gpu_status": "executed",
   "notebook": "notebooks/ECG5000_CPU_GPU_Comparison.ipynb"
 }
