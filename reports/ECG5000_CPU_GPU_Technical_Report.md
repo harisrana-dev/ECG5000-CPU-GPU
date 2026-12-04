@@ -1,7 +1,7 @@
 ---
 title: "CPU versus GPU Training of XGBoost on ECG5000"
 subtitle: "A Reproducible Parallel-Computing Benchmark on an NVIDIA Tesla T4"
-author: "Haris Kamal Rana"
+author: "Haris Kamal Rana, Mian Salman, and Romaisa Irfan"
 course: "Parallel and Distributed Computing"
 date: "December 2026"
 repository: "harisrana-dev/ECG5000-CPU-GPU"
@@ -514,7 +514,13 @@ not used in the CPU/GPU comparison.
 The benchmark is not GPU-specific in its CPU path and requires no source edits
 to rerun. The verified session was produced by executing the notebook in Colab
 with a GPU runtime; a CPU-only local run follows the same code path with the
-GPU arm disabled by the CUDA gate.
+GPU arm disabled by the CUDA gate. The copy of the notebook committed to the
+repository retains the outputs of the 2026-12-02 CPU-only validation run, in
+which the CUDA gate correctly marked the GPU arm as pending; the saved Colab
+outputs of the paired session were not committed. For that session the
+authoritative records are the environment, timing, metric and parity artifacts
+under `results/raw/` and `results/summaries/`, whose values are the ones
+verified throughout this report.
 
 ```
 git clone https://github.com/harisrana-dev/ECG5000-CPU-GPU.git
@@ -595,7 +601,7 @@ data-preparation share is larger, but the qualitative result is unchanged.
 
 CPU repetition 4 measured 3.6061 s of training. The median of the other four
 CPU repetitions (1.6671 s, 1.7375 s, 1.7549 s, 1.7701 s) is **1.7462 s**, so the
-outlier is about **2.06×** that value. It is a real measurement from the
+outlier is about **2.07×** that value. It is a real measurement from the
 session, it is retained rather than trimmed, and it is reported explicitly
 because it determines which statistic is trustworthy.
 

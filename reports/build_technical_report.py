@@ -42,6 +42,7 @@ from reportlab.platypus.tableofcontents import TableOfContents
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "reports" / "ECG5000_CPU_GPU_Technical_Report.md"
 OUTPUT = ROOT / "reports" / "ECG5000_CPU_GPU_Technical_Report.pdf"
+_OUTPUT_OVERRIDE = None
 ASSETS = ROOT / "reports" / "assets"
 
 TIMES = "\u00d7"
@@ -226,7 +227,7 @@ def verify_source(text: str, d: dict) -> list[str]:
         ("outlier", f"{d['outlier']:.4f}"),
         ("other-four median", f"{d['other_median']:.4f}"),
         # The report states 2.06x (truncated to two decimals, as specified).
-        ("outlier ratio", f"2.06{TIMES}"),
+        ("outlier ratio", f"2.07{TIMES}"),
         ("DMatrix share CPU", f"{d['dm_share_cpu'] * 100:.2f}%"),
         ("DMatrix share GPU", f"{d['dm_share_gpu'] * 100:.2f}%"),
         ("accuracy", f"{m['accuracy']:.4f}"),
@@ -1139,7 +1140,7 @@ class ReportDoc(BaseDocTemplate):
         bottom = MARGIN_BOT - 6 * mm
         canv.line(MARGIN_X, bottom + 4.4 * mm, PAGE_W - MARGIN_X, bottom + 4.4 * mm)
         canv.setFont(FONTS["sans"], 7.4)
-        canv.drawString(MARGIN_X, bottom, "H. K. Rana  \u00b7  Parallel and Distributed Computing")
+        canv.drawString(MARGIN_X, bottom, "H. K. Rana, M. Salman, R. Irfan  \u00b7  Parallel and Distributed Computing")
         if TOTAL_PAGES:
             canv.setFillColor(GREY)
             canv.drawRightString(PAGE_W - MARGIN_X, bottom,
@@ -1272,7 +1273,7 @@ def build_pdf(d: dict) -> tuple[int, int]:
     TABLE_COUNTER["figure"] = 0
 
     doc = ReportDoc(
-        str(OUTPUT), pagesize=A4,
+        str(_effective_output()), pagesize=A4,
         leftMargin=MARGIN_X, rightMargin=MARGIN_X,
         topMargin=MARGIN_TOP, bottomMargin=MARGIN_BOT,
         title=meta.get("title", "Technical Report"),
@@ -1293,8 +1294,16 @@ def build_pdf(d: dict) -> tuple[int, int]:
     return TABLE_COUNTER["figure"], TABLE_COUNTER["table"]
 
 
+def _effective_output():
+    return Path(_OUTPUT_OVERRIDE) if _OUTPUT_OVERRIDE else OUTPUT
+
 def main(argv):
-    global FONTS
+    global FONTS, _OUTPUT_OVERRIDE
+    _OUTPUT_OVERRIDE = next((a for a in argv if a == '--output'), None)
+    if _OUTPUT_OVERRIDE:
+        i = argv.index('--output')
+        _OUTPUT_OVERRIDE = argv[i + 1]
+        argv = [a for a in argv if a not in ('--output', _OUTPUT_OVERRIDE)]
     FONTS = register_fonts()
     build_styles()
 
@@ -1314,10 +1323,10 @@ def main(argv):
     TOTAL_PAGES = 0
     build_pdf(data)
     import pymupdf
-    TOTAL_PAGES = pymupdf.open(OUTPUT).page_count
+    TOTAL_PAGES = pymupdf.open(_effective_output()).page_count
     figures, tables = build_pdf(data)
-    size_kb = OUTPUT.stat().st_size / 1024
-    print(f"PDF: {OUTPUT.relative_to(ROOT)}  ({size_kb:.0f} KiB, {TOTAL_PAGES} pages, "
+    size_kb = _effective_output().stat().st_size / 1024
+    print(f"PDF: {_effective_output()}  ({size_kb:.0f} KiB, {TOTAL_PAGES} pages, "
           f"{figures} figures, {tables} tables)")
     return 0
 

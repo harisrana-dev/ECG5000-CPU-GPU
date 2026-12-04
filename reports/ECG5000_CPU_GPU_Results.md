@@ -215,7 +215,7 @@ the CUDA warm-ups and are not part of the measured GPU values.
 end-to-end) and 0.0088 s at the GPU median (2.08% of end-to-end).
 
 **The retained CPU outlier.** CPU repetition 4 measured 3.6061 s of training,
-about 2.06× the median of the other four (≈1.7462 s). It is a genuine measurement
+about 2.07× the median of the other four (≈1.7462 s). It is a genuine measurement
 from the session and is retained, not trimmed. Its effect is visible in the
 statistics: CPU mean (2.1071 s) exceeds the median (1.7549 s), the sample
 standard deviation rises to 0.8389 s, and the coefficient of variation reaches
